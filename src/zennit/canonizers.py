@@ -109,11 +109,32 @@ class MergeBatchNorm(Canonizer):
         the merge.
         '''
         for linear, (weight, bias) in zip(self.linears, self.linear_params):
-            object.__setattr__(linear, 'weight', weight)
-            object.__setattr__(linear, 'bias', bias)
+            self._restore_attribute(linear, 'weight', weight)
+            self._restore_attribute(linear, 'bias', bias)
 
         for key, value in self.batch_norm_params.items():
-            object.__setattr__(self.batch_norm, key, value)
+            self._restore_attribute(self.batch_norm, key, value)
+
+    @staticmethod
+    def _restore_attribute(module, key, value):
+        '''Restore registered state while retaining enclosing canonizers' Tensor overrides.
+
+        Parameters
+        ----------
+        module: :py:obj:`torch.nn.Module`
+            Module whose attribute is restored.
+        key: str
+            Name of the attribute.
+        value: object
+            Saved parameter or attribute value.
+        '''
+        if value is None or isinstance(value, torch.nn.Parameter):
+            module.__dict__.pop(key, None)
+            setattr(module, key, value)
+        elif value is dict(module.named_buffers(recurse=False, remove_duplicate=False)).get(key):
+            module.__dict__.pop(key, None)
+        else:
+            object.__setattr__(module, key, value)
 
     @staticmethod
     def merge_batch_norm(modules, batch_norm):
